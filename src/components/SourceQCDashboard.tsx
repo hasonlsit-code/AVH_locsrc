@@ -55,6 +55,8 @@ interface HealthState {
   ffmpegReady: boolean;
   ffprobeReady: boolean;
   hasServerDriveApiKey: boolean;
+  hasServiceAccount?: boolean;
+  serviceAccountEmail?: string | null;
   hasGoogleOAuth?: boolean;
   googleClientId?: string | null;
 }
@@ -713,15 +715,20 @@ export default function SourceQCDashboard() {
                   }`}
                 />
                 <span>FFmpeg QC Ready</span>
-                {health.hasServerDriveApiKey && (
+                {health.hasServiceAccount ? (
+                  <span className="ml-1 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">
+                    Auto Drive Auth
+                  </span>
+                ) : health.hasServerDriveApiKey ? (
                   <span className="ml-1 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] text-emerald-300">
                     Drive API
                   </span>
-                )}
+                ) : null}
               </div>
             )}
 
-            {googleClientId &&
+            {!health?.hasServiceAccount &&
+              googleClientId &&
               (googleUserEmail ? (
                 <div className="flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1.5 text-xs text-emerald-200">
                   <span className="h-2 w-2 rounded-full bg-emerald-400" />
@@ -922,7 +929,22 @@ export default function SourceQCDashboard() {
                     Phân tích sâu hình ảnh (bắt mờ, màn hình đen, đứng hình, giật lag)
                   </label>
 
-                  {googleClientId && !googleUserEmail ? (
+                  {health?.hasServiceAccount ? (
+                    <span className="text-emerald-400/90">
+                      • Đã kết nối tự động Google Drive (không cần đăng nhập). Thư mục riêng tư chỉ cần chia sẻ cho{' '}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          health.serviceAccountEmail &&
+                          copyText(health.serviceAccountEmail, 'sa-email')
+                        }
+                        className="font-mono underline decoration-emerald-500/50 hover:text-emerald-300"
+                        title="Bấm để copy email bot"
+                      >
+                        {copiedFlag === 'sa-email' ? 'Đã copy email!' : health.serviceAccountEmail}
+                      </button>
+                    </span>
+                  ) : googleClientId && !googleUserEmail ? (
                     <button
                       type="button"
                       onClick={handleGoogleSignIn}

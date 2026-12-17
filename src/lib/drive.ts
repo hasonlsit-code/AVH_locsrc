@@ -1,3 +1,4 @@
+import { getServiceAccountAccessToken } from '@/lib/google-service-account';
 import type { DriveScanResponse, DriveVideoItem } from '@/types/qc';
 
 const VIDEO_EXTENSIONS = new Set([
@@ -444,7 +445,14 @@ export async function scanGoogleDrive(options: {
   }
 
   const effectiveApiKey = options.apiKey?.trim() || process.env.GOOGLE_DRIVE_API_KEY?.trim() || undefined;
-  const effectiveToken = options.accessToken?.trim() || undefined;
+  let effectiveToken = options.accessToken?.trim() || undefined;
+  if (!effectiveToken) {
+    try {
+      effectiveToken = (await getServiceAccountAccessToken()) || undefined;
+    } catch {
+      // Fallback to API key or public HTML if service account exchange fails
+    }
+  }
   const recursive = options.recursive ?? true;
 
   if (effectiveToken || effectiveApiKey) {
@@ -474,7 +482,14 @@ export async function openDriveDownload(
   options?: { apiKey?: string; accessToken?: string; signal?: AbortSignal }
 ): Promise<ResolvedDownload> {
   const effectiveApiKey = options?.apiKey?.trim() || process.env.GOOGLE_DRIVE_API_KEY?.trim() || undefined;
-  const effectiveToken = options?.accessToken?.trim() || undefined;
+  let effectiveToken = options?.accessToken?.trim() || undefined;
+  if (!effectiveToken) {
+    try {
+      effectiveToken = (await getServiceAccountAccessToken()) || undefined;
+    } catch {
+      // Fallback to API key or public download
+    }
+  }
 
   const userAgent =
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
