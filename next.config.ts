@@ -9,7 +9,7 @@ const nextConfig: NextConfig = {
     ],
   },
   outputFileTracingExcludes: {
-    '/api/analyze': [
+    '*': [
       './node_modules/ffprobe-static/bin/darwin/**',
       './node_modules/ffprobe-static/bin/win32/**',
       './node_modules/ffprobe-static/bin/linux/ia32/**',
