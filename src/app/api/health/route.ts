@@ -17,6 +17,8 @@ export async function GET() {
     service: 'AVH SourceQC',
     runtime: process.platform,
     hasServerDriveApiKey: Boolean(process.env.GOOGLE_DRIVE_API_KEY?.trim()),
+    hasGoogleOAuth: Boolean(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim()),
+    googleClientId: process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim() || null,
     ffmpegReady: onVercel || ffmpegPath === 'ffmpeg' || fs.existsSync(ffmpegPath),
     ffprobeReady: onVercel || ffprobePath === 'ffprobe' || fs.existsSync(ffprobePath),
   });

@@ -21,6 +21,7 @@ export default function RootLayout({
           href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
           rel="stylesheet"
         />
+        <script src="https://accounts.google.com/gsi/client" async defer />
       </head>
       <body className="min-h-screen bg-[#09090b] font-sans text-zinc-100 antialiased selection:bg-sky-500/30 selection:text-sky-200">
         {children}

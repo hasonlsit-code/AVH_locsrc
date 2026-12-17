@@ -18,6 +18,8 @@ import {
   HardDrive,
   KeyRound,
   Loader2,
+  LogIn,
+  LogOut,
   Pause,
   Play,
   RefreshCw,
@@ -53,6 +55,36 @@ interface HealthState {
   ffmpegReady: boolean;
   ffprobeReady: boolean;
   hasServerDriveApiKey: boolean;
+  hasGoogleOAuth?: boolean;
+  googleClientId?: string | null;
+}
+
+interface GoogleTokenResponse {
+  access_token?: string;
+  expires_in?: number;
+  error?: string;
+  error_description?: string;
+}
+
+interface GoogleTokenClient {
+  requestAccessToken: (overrideConfig?: { prompt?: string }) => void;
+}
+
+declare global {
+  interface Window {
+    google?: {
+      accounts?: {
+        oauth2?: {
+          initTokenClient: (config: {
+            client_id: string;
+            scope: string;
+            callback: (resp: GoogleTokenResponse) => void;
+          }) => GoogleTokenClient;
+          revoke?: (token: string, done?: () => void) => void;
+        };
+      };
+    };
+  }
 }
 
 function formatBytes(bytes: number | null | undefined): string {
@@ -97,6 +129,81 @@ export default function SourceQCDashboard() {
   const [showAuthDrawer, setShowAuthDrawer] = useState(false);
   const [customApiKey, setCustomApiKey] = useState('');
   const [customAccessToken, setCustomAccessToken] = useState('');
+  const [googleUserEmail, setGoogleUserEmail] = useState<string | null>(null);
+  const [isGoogleSigningIn, setIsGoogleSigningIn] = useState(false);
+
+  const accessTokenRef = useRef(customAccessToken);
+  accessTokenRef.current = customAccessToken;
+  const apiKeyRef = useRef(customApiKey);
+  apiKeyRef.current = customApiKey;
+
+  const googleClientId =
+    process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || health?.googleClientId || '';
+
+  const handleGoogleSignIn = useCallback(() => {
+    if (!googleClientId) {
+      setShowAuthDrawer(true);
+      setScanError('Chưa cấu hình Google OAuth Client ID trên hệ thống.');
+      return;
+    }
+    const oauth2 = window.google?.accounts?.oauth2;
+    if (!oauth2) {
+      setScanError('Đang tải thư viện đăng nhập Google, hãy thử bấm lại sau 2 giây.');
+      return;
+    }
+
+    setIsGoogleSigningIn(true);
+    setScanError(null);
+
+    const tokenClient = oauth2.initTokenClient({
+      client_id: googleClientId,
+      scope:
+        'https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/userinfo.email',
+      callback: async (resp: GoogleTokenResponse) => {
+        setIsGoogleSigningIn(false);
+        if (resp.error || !resp.access_token) {
+          if (resp.error !== 'popup_closed_by_user') {
+            setScanError(
+              `Đăng nhập Google không thành công: ${resp.error_description || resp.error || 'Đã hủy'}`
+            );
+          }
+          return;
+        }
+        setCustomAccessToken(resp.access_token);
+        accessTokenRef.current = resp.access_token;
+
+        try {
+          const infoRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+            headers: { Authorization: `Bearer ${resp.access_token}` },
+          });
+          if (infoRes.ok) {
+            const info = (await infoRes.json()) as { email?: string };
+            setGoogleUserEmail(info.email || 'Đã đăng nhập Google');
+          } else {
+            setGoogleUserEmail('Đã đăng nhập Google');
+          }
+        } catch {
+          setGoogleUserEmail('Đã đăng nhập Google');
+        }
+      },
+    });
+
+    tokenClient.requestAccessToken({ prompt: customAccessToken ? '' : 'consent' });
+  }, [customAccessToken, googleClientId]);
+
+  const handleGoogleSignOut = useCallback(() => {
+    const token = accessTokenRef.current;
+    if (token && window.google?.accounts?.oauth2?.revoke) {
+      try {
+        window.google.accounts.oauth2.revoke(token);
+      } catch {
+        // ignore
+      }
+    }
+    setCustomAccessToken('');
+    accessTokenRef.current = '';
+    setGoogleUserEmail(null);
+  }, []);
 
   // Local files map
   const localFileMapRef = useRef<Map<string, File>>(new Map());
@@ -208,8 +315,8 @@ export default function SourceQCDashboard() {
           body: JSON.stringify({
             item,
             rules: rulesRef.current,
-            apiKey: customApiKey.trim() || undefined,
-            accessToken: customAccessToken.trim() || undefined,
+            apiKey: apiKeyRef.current.trim() || undefined,
+            accessToken: accessTokenRef.current.trim() || undefined,
           }),
         });
         const data = await res.json();
@@ -304,8 +411,8 @@ export default function SourceQCDashboard() {
         body: JSON.stringify({
           url: driveUrl.trim(),
           recursive,
-          apiKey: customApiKey.trim() || undefined,
-          accessToken: customAccessToken.trim() || undefined,
+          apiKey: apiKeyRef.current.trim() || undefined,
+          accessToken: accessTokenRef.current.trim() || undefined,
         }),
       });
       const data = (await res.json()) as DriveScanResponse & { error?: string };
@@ -614,6 +721,36 @@ export default function SourceQCDashboard() {
               </div>
             )}
 
+            {googleClientId &&
+              (googleUserEmail ? (
+                <div className="flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1.5 text-xs text-emerald-200">
+                  <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                  <span className="max-w-[150px] truncate font-medium">{googleUserEmail}</span>
+                  <button
+                    type="button"
+                    onClick={handleGoogleSignOut}
+                    title="Đăng xuất Google Drive"
+                    className="ml-1 rounded p-0.5 text-emerald-300 hover:bg-emerald-500/20 hover:text-white"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleGoogleSignIn}
+                  disabled={isGoogleSigningIn}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-zinc-900 shadow-sm transition hover:bg-zinc-200 disabled:opacity-60"
+                >
+                  {isGoogleSigningIn ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <LogIn className="h-3.5 w-3.5" />
+                  )}
+                  <span>Đăng nhập Google Drive</span>
+                </button>
+              ))}
+
             <button
               type="button"
               onClick={() => setShowAuthDrawer((v) => !v)}
@@ -624,7 +761,7 @@ export default function SourceQCDashboard() {
               }`}
             >
               <KeyRound className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Kết nối Drive</span>
+              <span className="hidden sm:inline">API / Token</span>
               {(customApiKey || customAccessToken) && (
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
               )}
@@ -785,9 +922,22 @@ export default function SourceQCDashboard() {
                     Phân tích sâu hình ảnh (bắt mờ, màn hình đen, đứng hình, giật lag)
                   </label>
 
-                  <span className="text-zinc-500">
-                    • Mẹo: Bật quyền chia sẻ Drive ở chế độ <strong className="text-zinc-300">&quot;Bất kỳ ai có đường liên kết&quot;</strong>
-                  </span>
+                  {googleClientId && !googleUserEmail ? (
+                    <button
+                      type="button"
+                      onClick={handleGoogleSignIn}
+                      className="inline-flex items-center gap-1 text-sky-400 hover:text-sky-300 hover:underline"
+                    >
+                      <LogIn className="h-3 w-3" />
+                      Đăng nhập Google Drive để tránh giới hạn Quota tải &amp; đọc thư mục riêng tư
+                    </button>
+                  ) : (
+                    <span className="text-zinc-500">
+                      • {googleUserEmail
+                        ? `Đang dùng tài khoản Google (${googleUserEmail}) — không bị giới hạn tải ẩn danh`
+                        : 'Mẹo: Bật quyền chia sẻ Drive ở chế độ "Bất kỳ ai có đường liên kết"'}
+                    </span>
+                  )}
                 </div>
               </form>
             ) : (

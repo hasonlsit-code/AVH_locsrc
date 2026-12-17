@@ -501,6 +501,20 @@ export async function openDriveDownload(
       const len = response.headers.get('content-length');
       return { url: response.url || url, headers, contentLength: len ? Number(len) : null, response };
     }
+    if (response.status === 403) {
+      let apiMsg = '';
+      try {
+        const errJson = (await response.json()) as { error?: { message?: string } };
+        apiMsg = errJson.error?.message || '';
+      } catch {
+        // ignore
+      }
+      if (apiMsg.toLowerCase().includes('quota') || apiMsg.toLowerCase().includes('download')) {
+        throw new Error(
+          'Google Drive giới hạn lượt tải ẩn danh cho file này. Hãy bấm nút "Đăng nhập Google Drive" ở góc trên bên phải để tải bằng tài khoản Google của bạn (không bị giới hạn quota).'
+        );
+      }
+    }
   }
 
   // Public direct download via drive.usercontent.google.com
